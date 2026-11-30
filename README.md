@@ -1,79 +1,37 @@
 # Enterprise AI Knowledge & Support Platform
 
-## 1. Project Overview
+A local-first document assistant: upload PDF or DOCX files, index their text in a persistent FAISS store, and ask questions answered by OpenAI GPT-4o-mini with retrieved passages and source references. The application does not claim compliance certification or production security review.
 
-An internal document assistant that lets users upload PDF and DOCX files, ask questions about their contents, and review the passages used to answer.
+## Features
 
-## 2. Problem Statement
+- PDF page-aware and DOCX extraction; configurable chunking with source metadata.
+- Duplicate detection by SHA-256, upload size/type validation, generated document IDs, and document deletion.
+- OpenAI `text-embedding-3-small` embeddings and `gpt-4o-mini` grounded answers.
+- FastAPI REST API and Streamlit dashboard for document management, chat, and evaluation status.
+- No-context answers explicitly say when the index has no matching passage. Chat does not invent evaluation results.
 
-Finding reliable answers in internal documents can take time. This application indexes uploaded documents and uses retrieval-augmented generation (RAG) to provide answers grounded in retrieved text. When no passages are retrieved, it reports that the documents do not contain sufficient information.
-
-## 3. Key Features
-
-- Upload multiple PDF or DOCX files, with file type and size validation.
-- Extract text, retain PDF page references, split text into configurable chunks, and index it in FAISS.
-- Detect duplicate files and delete documents with their indexed chunks.
-- Ask questions in a simple chat interface and review source excerpts.
-- Persist uploaded files and the vector index locally.
-- Expose document, chat, health, source, and evaluation endpoints through FastAPI.
-
-## 4. Technology Stack
-
-| Component | Technology |
-|---|---|
-| Language | Python 3.10+ |
-| API | FastAPI and Uvicorn |
-| Interface | Streamlit |
-| RAG and text splitting | LangChain |
-| Vector search | FAISS CPU |
-| Embeddings | OpenAI `text-embedding-3-small` |
-| Chat model | OpenAI `gpt-4o-mini` |
-| Document readers | PyPDF and python-docx |
-| Configuration | python-dotenv and Pydantic Settings |
-
-## 5. System Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
-    User --> UI[Streamlit interface]
-    UI --> API[FastAPI]
-    API --> Loader[PDF and DOCX extraction]
-    Loader --> Splitter[Text splitting]
-    Splitter --> Embeddings[OpenAI embeddings]
-    Embeddings --> FAISS[(Local FAISS index)]
-    API --> FAISS
-    FAISS --> Context[Retrieved passages and sources]
-    Context --> LLM[OpenAI GPT-4o-mini]
-    LLM --> API
-    API --> UI
+  U[User] --> S[Streamlit]
+  S --> A[FastAPI]
+  A --> I[PDF/DOCX extraction and chunking]
+  I --> E[OpenAI embeddings]
+  E --> F[(Persistent FAISS index)]
+  A --> F
+  F --> C[Retrieved context and citations]
+  C --> L[OpenAI GPT-4o-mini]
+  L --> A --> S
 ```
 
-## 6. Project Structure
+## Stack
 
-```text
-app/
-  api/          FastAPI routes and request/response models
-  embeddings/   OpenAI embedding setup
-  evaluation/   Retrieval metric helpers
-  ingestion/   PDF/DOCX loading and text splitting
-  llm/          OpenAI chat provider and grounding prompt
-  retrieval/    FAISS storage and retrieval
-  config.py     Environment-based settings
-  main.py       FastAPI application
-frontend/
-  streamlit_app.py
-data/
-  uploads/      Uploaded document files (runtime)
-  vector_store/ FAISS index files (runtime)
-tests/          Automated tests
-.env.example    Environment variable template
-requirements.txt
-README.md
-```
+Python 3.10+, FastAPI/Uvicorn for a documented API, Streamlit for the UI, LangChain document abstractions and text splitting, FAISS CPU for local vector search, PyPDF/python-docx for extraction, and OpenAI models for embedding and generation. OpenAI is required for indexing and answer generation; Ollama is not used.
 
-## 7. Installation and Setup
+## Prerequisites and Windows setup
 
-In PowerShell, open the project directory and create the virtual environment:
+Install Python 3.10 or newer and Git. In PowerShell, from the cloned repository:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -83,84 +41,69 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-If PowerShell blocks virtual environment activation, allow it for the current terminal with `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`, then activate again.
 
-## 8. Environment Configuration
+## Run the application
 
-Edit `.env` and set your own OpenAI API key:
-
-```dotenv
-OPENAI_API_KEY=your_api_key_here
-```
-
-Do not commit `.env` or share the key. Other supported settings are:
-
-| Variable | Default | Description |
-|---|---|---|
-| `OPENAI_MODEL` | `gpt-4o-mini` | Chat model |
-| `OPENAI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embedding model |
-| `CHUNK_SIZE` | `800` | Chunk size in characters |
-| `CHUNK_OVERLAP` | `150` | Overlap between chunks |
-| `TOP_K` | `5` | Number of passages retrieved |
-| `API_HOST` | `127.0.0.1` | Configured API host value |
-| `API_PORT` | `8000` | Configured API port value |
-| `MAX_UPLOAD_SIZE_MB` | `20` | Maximum size per uploaded file |
-
-The documented run commands below set the API host and port directly through Uvicorn.
-
-## 9. How to Run
-
-With the virtual environment active, start the backend in one PowerShell window:
+In the first activated PowerShell terminal:
 
 ```powershell
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Start the frontend in a second PowerShell window from the project directory:
+In a second activated terminal:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
 streamlit run frontend/streamlit_app.py
 ```
 
-Open <http://localhost:8501> for the application. FastAPI's interactive API documentation is at <http://127.0.0.1:8000/docs>.
+Open `http://localhost:8501`; API docs are at `http://127.0.0.1:8000/docs`. Upload PDF or DOCX files in Documents, then ask questions in Knowledge Assistant. The first successful upload creates `data/vector_store/index`; local uploaded originals and document metadata are stored under `data/` and excluded from Git.
 
-## 10. How to Use
+## API endpoints
 
-1. Open the Streamlit application.
-2. Select one or more PDF or DOCX files and choose **Upload documents**.
-3. Wait for indexing to finish. The chat section appears when indexed documents are available.
-4. Enter a question. Review the answer and expand **Sources** to see retrieved excerpts and page references when available.
-
-## 11. API Endpoints
-
-| Method | Endpoint | Description |
+| Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | API, OpenAI configuration flag, and index status |
-| `POST` | `/documents/upload` | Upload files using the multipart `files` field |
-| `GET` | `/documents` | List document records |
-| `GET` | `/documents/{document_id}` | Retrieve one document record |
-| `DELETE` | `/documents/{document_id}` | Delete a document and its indexed chunks |
-| `POST` | `/chat` | Ask a question; accepts `question` and optional `history` |
-| `GET` | `/sources` | List source document records |
-| `GET` | `/evaluation` | Report whether evaluation data is available |
+| GET | `/health` | Backend, key-configured flag, index presence |
+| POST | `/documents/upload` | Multipart list of `files` (PDF/DOCX; max configured MB each) |
+| GET | `/documents` | List indexed document records |
+| GET | `/documents/{document_id}` | Get one record |
+| DELETE | `/documents/{document_id}` | Remove source and indexed chunks |
+| POST | `/chat` | JSON `{ "question": "...", "history": [] }` |
+| GET | `/sources` | Document catalog |
+| GET | `/evaluation` | Current evaluation availability (no fabricated scores) |
 
-## 12. Evaluation
+Chat results include an answer, source filename/page, excerpts, and retrieval latency. Interactive OpenAPI docs are available at `/docs`.
 
-The evaluation module provides helpers to calculate Recall@K and Mean Reciprocal Rank from retrieved chunk IDs and labeled relevant chunk IDs. It also provides a retrieval timing helper. The `/evaluation` endpoint currently reports that labeled evaluation data and answer judgments have not been supplied; it does not report fabricated scores. Faithfulness and answer relevance are not currently measured by the application.
+## Evaluation
 
-## 13. Limitations
+`app.evaluation.evaluator.retrieval_metrics` computes Recall@K and reciprocal rank for a supplied set of expected relevant chunk IDs. Retrieval latency is measured for each chat response. Faithfulness and answer relevance need annotated judgments or a separate evaluator call; no evaluator API call is enabled, and no scores are reported without data. To use retrieval metrics, build a labeled test set of queries and expected chunk IDs, run retrieval, then aggregate the returned metric values.
 
-- OpenAI API access and available quota are required for embedding and answer generation.
-- Scanned PDFs are not OCR-processed.
-- No authentication, tenant separation, or encryption-at-rest is implemented.
-- The local FAISS docstore uses pickle-backed persistence; keep its application-managed directory private and do not load untrusted index files.
-- The application has not been validated for production security or regulatory compliance.
+## Tests
 
-## 14. Future Enhancements
+```powershell
+pytest -q
+```
 
-- Add authentication and role-based document access.
-- Add OCR support for scanned documents.
-- Add a labeled evaluation dataset and report measured retrieval results.
-- Add configurable relevance thresholds and optional reranking.
-- Add coordinated storage for multi-worker or hosted deployments.
+Tests mock API-dependent work where appropriate and do not require paid OpenAI calls. A live upload and chat require a valid key and available OpenAI API quota.
+
+## Limitations and next steps
+
+- Local single-process catalog/index; concurrent writes across multiple API workers are not coordinated.
+- FAISS similarity scores are distances, and no calibrated relevance threshold is applied.
+- LangChain FAISS persistence uses a pickle-backed docstore, so the application enables deserialization only for its local app-managed index directory. Keep that directory private and do not replace its files with untrusted artifacts.
+- Scanned PDFs need OCR, which is not included.
+- No authentication, tenant isolation, role-based access, or encryption-at-rest layer is included. Deploy only after a security review and appropriate controls.
+- Add a versioned labeled evaluation corpus, optional reranking, auth, and managed storage before broader deployment.
+
+## Future Improvement
+
+**Hybrid Search and Reranking**
+
+One improvement I would make is to introduce hybrid search by combining semantic vector search with keyword-based search.
+
+I would also integrate a reranking model to select the most relevant document chunks before sending them to the LLM.
+
+**Why?**
+
+Semantic search alone may sometimes miss exact technical terms, keywords or document identifiers. Combining both search methods and reranking can improve retrieval accuracy, reduce irrelevant context and generate more reliable, context-grounded responses.
+
+This is a proposed future enhancement and is not currently implemented.
